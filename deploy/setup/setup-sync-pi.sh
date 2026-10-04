@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # One-time setup of the sync Pi (local git mirror + MQTT broker).
 #
+# All data lives on the attached drive mounted at /opt/data (never on the SD
+# card); the script aborts if it is not a mount point.
+#
 # Assumes this repo is already checked out from GitHub on the sync Pi (any
 # path - it only seeds the bare repo). Afterwards:
-#   /opt/homeAssistent.git  bare repo, push target for local development
-#   /opt/homeAssistent      working copy kept current by post-receive; the
-#                           HA host and satellites pull from it via git://
-#   git-daemon              serves the working copy read-only on the LAN
-#   repo-push-github.timer  one-way mirror to GitHub
-#   /opt/mosquitto          config/data for the Mosquitto container; the container
-#                           itself is a Portainer stack (deploy/mosquitto/)
+#   /opt/data/homeAssistent.git  bare repo, push target for local development
+#   /opt/data/homeAssistent      working copy kept current by post-receive; the
+#                                HA host and satellites pull from it via git://
+#   /opt/data/mosquitto          config/data for the Mosquitto container; the
+#                                container itself is a Portainer stack
+#                                (deploy/mosquitto/)
+#   git-daemon                   serves the working copy read-only on the LAN
+#   repo-push-github.timer       one-way mirror to GitHub
 #
 # Requires Docker (with Portainer) to already be installed on this Pi.
 # Usage: sudo deploy/setup/setup-sync-pi.sh [--mqtt-user <name>] [--skip-mqtt]
@@ -22,8 +26,8 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$REPO_DIR/deploy/setup/lib.sh"
 
-BARE_REPO=/opt/homeAssistent.git
-WORK_TREE=/opt/homeAssistent
+BARE_REPO=/opt/data/homeAssistent.git
+WORK_TREE=/opt/data/homeAssistent
 SYNC_USER="${SYNC_USER:-${SUDO_USER:-}}"
 MQTT_USER=homeassistant
 SKIP_MQTT=0
@@ -45,6 +49,9 @@ id "$SYNC_USER" >/dev/null 2>&1 || die "user $SYNC_USER does not exist"
 
 GITHUB_URL="${GITHUB_URL:-$(git -C "$REPO_DIR" remote get-url origin 2>/dev/null || true)}"
 [[ -n "$GITHUB_URL" ]] || die "no GitHub URL: this checkout has no 'origin' - set GITHUB_URL"
+
+mountpoint -q /opt/data \
+  || die "/opt/data is not a mount point - mount the data drive first (fstab: UUID=..., ext4, nofail)"
 
 command -v git >/dev/null || apt-get install -y git
 
@@ -99,18 +106,18 @@ if [[ $SKIP_MQTT -eq 1 ]]; then
   log "skipping MQTT broker prep (--skip-mqtt)"
 else
   command -v docker >/dev/null || die "docker not found - Portainer/Docker must be installed first (or use --skip-mqtt)"
-  log "preparing /opt/mosquitto for the broker container"
-  install -d /opt/mosquitto/config /opt/mosquitto/data
-  install -m 0644 "$REPO_DIR/deploy/mosquitto/mosquitto.conf" /opt/mosquitto/config/mosquitto.conf
-  if [[ ! -f /opt/mosquitto/config/passwd ]]; then
+  log "preparing /opt/data/mosquitto for the broker container"
+  install -d /opt/data/mosquitto/config /opt/data/mosquitto/data
+  install -m 0644 "$REPO_DIR/deploy/mosquitto/mosquitto.conf" /opt/data/mosquitto/config/mosquitto.conf
+  if [[ ! -f /opt/data/mosquitto/config/passwd ]]; then
     log "creating MQTT user '$MQTT_USER' (you will be prompted for a password)"
     # Run mosquitto_passwd from the broker image so nothing is installed on the host.
-    docker run --rm -it -v /opt/mosquitto/config:/mosquitto/config eclipse-mosquitto:2 \
+    docker run --rm -it -v /opt/data/mosquitto/config:/mosquitto/config eclipse-mosquitto:2 \
       mosquitto_passwd -c /mosquitto/config/passwd "$MQTT_USER"
   fi
   # uid/gid 1883 is the user the official image runs the broker as.
-  chown -R 1883:1883 /opt/mosquitto
-  chmod 600 /opt/mosquitto/config/passwd
+  chown -R 1883:1883 /opt/data/mosquitto
+  chmod 600 /opt/data/mosquitto/config/passwd
 fi
 
 cat <<MSG
@@ -119,7 +126,7 @@ Sync Pi is set up. Remaining manual steps:
   - GitHub push needs credentials for root (repo-push-github.service runs as
     root): add a deploy key with write access, or use a credential helper.
     Test: sudo git --git-dir=$BARE_REPO push github main
-  - On your workstation: git remote add sync ssh://$SYNC_USER@<sync-pi-host>/opt/homeAssistent.git
+  - On your workstation: git remote add sync ssh://$SYNC_USER@<sync-pi-host>/opt/data/homeAssistent.git
   - Satellites / HA host clone from: git://<sync-pi-host>/homeAssistent
   - git-daemon is unauthenticated and read-only: keep it LAN-only (no port
     forwarding), and never commit secrets.

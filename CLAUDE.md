@@ -13,6 +13,14 @@ each pull from there on their own polling systemd timer; the sync Pi
 separately mirrors to GitHub one-way. See `readme.md` for the repo layout
 and the project-context doc for the full decision record.
 
+## Project phase: preparation (nothing deployed)
+
+Nothing from this repo is deployed anywhere yet. Until the user says
+otherwise, no backward compatibility is needed: rename, move or restructure
+paths, topics, units and scripts freely, without migration steps,
+compatibility shims or symlinks kept "so existing installs keep working".
+Remove this section when the user declares the first deployment.
+
 ## Hard constraints - never put these in the repo
 
 Not in file contents, not in commit messages, not in comments or examples.

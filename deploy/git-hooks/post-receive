@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install on the sync Pi's bare repo as hooks/post-receive (copy or symlink
-# this file to /opt/homeAssistent.git/hooks/post-receive and chmod +x it).
+# this file to /opt/data/homeAssistent.git/hooks/post-receive and chmod +x it).
 #
 # Runs after `git push` into the bare repo. Checks out main into the
 # working copy that satellites and the Home Assistant host actually pull
@@ -12,8 +12,8 @@
 # (it is effectively a credential); without that file this step is skipped.
 set -euo pipefail
 
-WORK_TREE=/opt/homeAssistent
-BARE_REPO=/opt/homeAssistent.git
+WORK_TREE=/opt/data/homeAssistent
+BARE_REPO=/opt/data/homeAssistent.git
 WEBHOOK_FILE=/etc/homeAssistent/portainer-webhook
 
 while read -r _old_rev _new_rev ref; do

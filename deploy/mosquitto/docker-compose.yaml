@@ -7,8 +7,9 @@ services:
     image: eclipse-mosquitto:2
     container_name: mosquitto
     restart: unless-stopped
+    # Data lives on the drive mounted at /opt/data; start the stack only once it is mounted.
     ports:
       - "1883:1883"
     volumes:
-      - /opt/mosquitto/config:/mosquitto/config
-      - /opt/mosquitto/data:/mosquitto/data
+      - /opt/data/mosquitto/config:/mosquitto/config
+      - /opt/data/mosquitto/data:/mosquitto/data
