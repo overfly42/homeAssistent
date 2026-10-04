@@ -6,13 +6,24 @@
 # working copy that satellites and the Home Assistant host actually pull
 # from - so a local push shows up for them immediately, without waiting
 # for their own poll timers to notice a change that was never there.
+#
+# Optionally also pings a Portainer stack webhook so the broker stack
+# redeploys. The URL lives outside the repo in /etc/homeAssistent/portainer-webhook
+# (it is effectively a credential); without that file this step is skipped.
 set -euo pipefail
 
 WORK_TREE=/opt/homeAssistent
 BARE_REPO=/opt/homeAssistent.git
+WEBHOOK_FILE=/etc/homeAssistent/portainer-webhook
 
 while read -r _old_rev _new_rev ref; do
   if [[ "$ref" == "refs/heads/main" ]]; then
     git --work-tree="$WORK_TREE" --git-dir="$BARE_REPO" checkout -f main
+    if [[ -r "$WEBHOOK_FILE" ]]; then
+      # -k: Portainer ships a self-signed certificate by default.
+      # A failed webhook must never fail the push.
+      curl -fsSk -X POST --max-time 10 "$(cat "$WEBHOOK_FILE")" >/dev/null \
+        || echo "post-receive: Portainer webhook failed (ignored)" >&2
+    fi
   fi
 done

@@ -1,0 +1,14 @@
+# Portainer stack for the MQTT broker on the sync Pi.
+# Create via Portainer: Stacks > Add stack > Repository (see readme,
+# "Portainer stack for Mosquitto"), or paste this file into the Web editor.
+# Host directories are prepared by deploy/setup/setup-sync-pi.sh first.
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - /opt/mosquitto/config:/mosquitto/config
+      - /opt/mosquitto/data:/mosquitto/data

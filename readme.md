@@ -349,6 +349,13 @@ Bootstrap steps per host role, run once per device. After this, the
 push/pull timers keep everything up to date automatically - no further
 manual steps.
 
+**Scripted setup:** `deploy/setup/` automates the steps below, assuming the
+repo is already checked out on the target (sync Pi: from GitHub; HA host and
+satellites: from the sync Pi's `git://` mirror, at `/opt/homeAssistent`):
+`setup-sync-pi.sh`, `setup-ha-host.sh`, `setup-satellite.sh <room> <broker>
+<mqtt-user>`. Run with `sudo`; they are idempotent where practical.
+`git-daemon.service` is the chosen mirror mechanism (read-only, LAN only).
+
 **Sync/broker Pi**
 
 1. Create the bare repo that local development will push into, seeded
@@ -362,10 +369,13 @@ manual steps.
    /opt/homeAssistent.git/hooks/post-receive`
 4. Add GitHub as a push-only remote on the bare repo: `sudo git
    --git-dir=/opt/homeAssistent.git remote add github <your-repo-url>`
-5. Install an MQTT broker, e.g. Mosquitto: `sudo apt install mosquitto
-   mosquitto-clients`, then configure a username/password - these also go
-   into `secrets.yaml` (Home Assistant side) and `/etc/satellite/mqtt.env`
-   (satellite side), see Security and secrets management below
+5. Run Mosquitto as a Docker container managed by Portainer (Docker and
+   Portainer are assumed to be installed already). `setup-sync-pi.sh`
+   prepares `/opt/mosquitto` and the password file; the stack itself is
+   created in Portainer, see "Portainer stack for Mosquitto" below. The
+   MQTT credentials also go into `secrets.yaml` (Home Assistant side) and
+   `/etc/satellite/mqtt.env` (satellite side), see Security and secrets
+   management below
 6. Serve the working copy so satellites and the HA host can pull from it,
    e.g. `git daemon --base-path=/opt --export-all --reuseaddr` as its own
    systemd service, or any simple local git/HTTP server - the exact
@@ -375,6 +385,44 @@ manual steps.
    deploy/systemd/repo-push-github.{service,timer} /etc/systemd/system/`,
    then `sudo systemctl daemon-reload && sudo systemctl enable --now
    repo-push-github.timer`
+
+**Portainer stack for Mosquitto**
+
+Stack definition: `deploy/mosquitto/docker-compose.yaml`; broker config:
+`deploy/mosquitto/mosquitto.conf` (copied to `/opt/mosquitto/config/` by
+the setup script - config changes are not picked up by the stack itself).
+
+1. In Portainer: Stacks > Add stack > **Repository**
+2. Repository URL: Portainer's repository option only accepts `http(s)://`
+   URLs (as far as known - `git://` from `git daemon` probably isn't
+   accepted; try it). Options: the GitHub mirror (`https://github.com/<user>/<repo>`,
+   but this puts GitHub into the deployment path and lags a couple of
+   minutes behind the sync Pi, contradicting the decision above), or an
+   HTTP git mirror on the sync Pi (not set up in this repo yet)
+3. Repository reference `refs/heads/main`, compose path
+   `deploy/mosquitto/docker-compose.yaml`, stack name `mosquitto`
+4. Under "GitOps updates" enable automatic updates, either **polling**
+   (e.g. every 5 min - works with any URL) or **webhook** (below)
+5. Deploy the stack
+
+*Webhook (redeploy immediately on push instead of polling)*
+
+1. Open the stack in Portainer > enable "GitOps updates" > mechanism
+   **Webhook** - Portainer shows a URL like
+   `https://<portainer-host>:9443/api/stacks/webhooks/<webhook-id>`; a
+   `POST` to it pulls the repo and redeploys the stack
+2. Give that URL to the sync Pi: `sudo deploy/setup/setup-sync-pi.sh
+   --portainer-webhook '<url>'` (or write it into
+   `/etc/homeAssistent/portainer-webhook`, mode 600, owned by the account
+   that receives pushes). It stays out of the repo - treat it like a
+   credential, anyone with the URL can trigger a redeploy
+3. The `post-receive` hook then calls it after every push, ignoring failures.
+   Test manually: `curl -k -X POST '<url>'` (`-k` because Portainer's
+   default certificate is self-signed)
+4. Caveat: the webhook only makes sense if the stack's repository URL is
+   the sync Pi itself. With the GitHub URL, Portainer would pull before
+   the 2-minute mirror push happened and get stale content - use polling
+   there
 
 **Developer workstation (one-time, per machine you'll push from)**
 
@@ -436,6 +484,5 @@ manual steps.
 - [ ] Define the concrete automation rule for maintenance notice → push
   notification in the `common/` folder
 - [ ] Enable secret scanning on the public repo
-- [ ] Pick and script the local git mirror mechanism the sync Pi serves to
-  satellites (`git daemon` vs. a simple local HTTP/git server) - currently
-  just a manual step in Initial installation, not templated in `deploy/`
+- [x] Pick and script the local git mirror mechanism: `git daemon` via
+  `deploy/systemd/git-daemon.service`, set up by `deploy/setup/setup-sync-pi.sh`

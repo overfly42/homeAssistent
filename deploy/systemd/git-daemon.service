@@ -1,0 +1,13 @@
+[Unit]
+Description=Serve the homeAssistent working copy read-only over git://
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# @SYNC_USER@ is substituted by deploy/setup/setup-sync-pi.sh.
+User=@SYNC_USER@
+ExecStart=/usr/bin/git daemon --base-path=/opt --export-all --reuseaddr /opt/homeAssistent
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
