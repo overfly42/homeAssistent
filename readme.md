@@ -357,11 +357,11 @@ satellites: from the sync Pi's `git://` mirror, at `/opt/homeAssistent`):
 `git-daemon.service` is the chosen mirror mechanism (read-only, LAN only).
 
 **Sync Pi storage:** all sync Pi data (bare repo, working copy, Mosquitto
-config/data) lives on the attached RAID 1 USB drive mounted at `/opt/data`,
+config/data) lives on the attached RAID 1 USB drive mounted at `/mnt/data`,
 not on the SD card (less wear, more space). Mount it via `/etc/fstab` by
 UUID (ext4, `nofail`) before running the setup script, which aborts if
-`/opt/data` isn't a mount point. The `git-daemon` and `repo-push-github`
-units use `RequiresMountsFor=/opt/data`, so they don't start (and write
+`/mnt/data` isn't a mount point. The `git-daemon` and `repo-push-github`
+units use `RequiresMountsFor=/mnt/data`, so they don't start (and write
 into an empty directory on the SD card) when the drive is missing. Start
 the Mosquitto stack only once the drive is mounted. RAID 1 is not a
 backup - GitHub is the off-site copy of the repo; the Mosquitto password
@@ -371,24 +371,24 @@ file needs its own backup.
 
 1. Create the bare repo that local development will push into, seeded
    from GitHub the first time only: `sudo git clone --bare
-   <your-repo-url> /opt/data/homeAssistent.git`
+   <your-repo-url> /mnt/data/homeAssistent.git`
 2. Check out the working copy that satellites/the HA host will pull from:
-   `sudo git clone /opt/data/homeAssistent.git /opt/data/homeAssistent`
+   `sudo git clone /mnt/data/homeAssistent.git /mnt/data/homeAssistent`
 3. Install the hook that keeps that working copy current on every push:
    `sudo cp deploy/git-hooks/post-receive
-   /opt/data/homeAssistent.git/hooks/post-receive && sudo chmod +x
-   /opt/data/homeAssistent.git/hooks/post-receive`
+   /mnt/data/homeAssistent.git/hooks/post-receive && sudo chmod +x
+   /mnt/data/homeAssistent.git/hooks/post-receive`
 4. Add GitHub as a push-only remote on the bare repo: `sudo git
-   --git-dir=/opt/data/homeAssistent.git remote add github <your-repo-url>`
+   --git-dir=/mnt/data/homeAssistent.git remote add github <your-repo-url>`
 5. Run Mosquitto as a Docker container managed by Portainer (Docker and
    Portainer are assumed to be installed already). `setup-sync-pi.sh`
-   prepares `/opt/data/mosquitto` and the password file; the stack itself is
+   prepares `/mnt/data/mosquitto` and the password file; the stack itself is
    created in Portainer, see "Portainer stack for Mosquitto" below. The
    MQTT credentials also go into `secrets.yaml` (Home Assistant side) and
    `/etc/satellite/mqtt.env` (satellite side), see Security and secrets
    management below
 6. Serve the working copy so satellites and the HA host can pull from it,
-   e.g. `git daemon --base-path=/opt/data --export-all --reuseaddr` as its own
+   e.g. `git daemon --base-path=/mnt/data --export-all --reuseaddr` as its own
    systemd service, or any simple local git/HTTP server - the exact
    mechanism isn't fixed in this repo yet (see Open points), pick
    whichever fits your network
@@ -400,7 +400,7 @@ file needs its own backup.
 **Portainer stack for Mosquitto**
 
 Stack definition: `deploy/mosquitto/docker-compose.yaml`; broker config:
-`deploy/mosquitto/mosquitto.conf` (copied to `/opt/data/mosquitto/config/` by
+`deploy/mosquitto/mosquitto.conf` (copied to `/mnt/data/mosquitto/config/` by
 the setup script - config changes are not picked up by the stack itself).
 
 1. In Portainer: Stacks > Add stack > **Repository**
@@ -438,7 +438,7 @@ the setup script - config changes are not picked up by the stack itself).
 **Developer workstation (one-time, per machine you'll push from)**
 
 1. Add the sync Pi as a remote: `git remote add sync
-   ssh://<user>@<sync-pi-host>/opt/data/homeAssistent.git`
+   ssh://<user>@<sync-pi-host>/mnt/data/homeAssistent.git`
 2. From then on, `git push sync main` sends local commits straight to the
    sync Pi - that's the actual deploy trigger, not `git push origin`/GitHub
 
