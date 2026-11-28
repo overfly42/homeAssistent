@@ -57,19 +57,19 @@ run on the same machine, so every Pi-side step below happens there.
 
 ## 2. GitHub mirror credentials
 
-- [ ] `repo-push-github.service` runs as SYNC_USER: give that account push
+- [x] `repo-push-github.service` runs as SYNC_USER: give that account push
       access to the GitHub repo via an SSH deploy key with write access
       (`ssh-keygen -t ed25519`, add `~/.ssh/id_ed25519.pub` under GitHub >
       repo > Settings > Deploy keys, tick "Allow write access").
-- [ ] The `github` remote must use the SSH URL (`git@github.com:<user>/<repo>.git`);
+- [x] The `github` remote must use the SSH URL (`git@github.com:<user>/<repo>.git`);
       pass `GITHUB_URL=...` to the setup script or fix it afterwards with
       `git --git-dir=/mnt/data/homeAssistent.git remote set-url github <ssh-url>`.
-- [ ] Test: `git --git-dir=/mnt/data/homeAssistent.git push github main` (as SYNC_USER, no sudo)
+- [x] Test: `git --git-dir=/mnt/data/homeAssistent.git push github main` (as SYNC_USER, no sudo)
 
 ## 3. Workstation remote (on the dev machine)
 
-- [ ] `git remote add sync ssh://<user>@<sync-pi-host>/mnt/data/homeAssistent.git`
-- [ ] Test push: `git push sync main`, then check that `/mnt/data/homeAssistent`
+- [x] `git remote add sync ssh://<user>@<sync-pi-host>/mnt/data/homeAssistent.git`
+- [x] Test push: `git push sync main`, then check that `/mnt/data/homeAssistent`
       on the Pi shows the new commit (`git -C /mnt/data/homeAssistent log -1`).
 
 ## 4. Create the Mosquitto stack in Portainer
