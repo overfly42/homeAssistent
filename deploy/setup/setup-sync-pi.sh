@@ -96,7 +96,8 @@ fi
 log "installing systemd units"
 sed "s/@SYNC_USER@/$SYNC_USER/" "$REPO_DIR/deploy/systemd/git-daemon.service" \
   > /etc/systemd/system/git-daemon.service
-install -m 0644 "$REPO_DIR/deploy/systemd/repo-push-github.service" /etc/systemd/system/
+sed "s/@SYNC_USER@/$SYNC_USER/" "$REPO_DIR/deploy/systemd/repo-push-github.service" \
+  > /etc/systemd/system/repo-push-github.service
 install -m 0644 "$REPO_DIR/deploy/systemd/repo-push-github.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now git-daemon.service repo-push-github.timer
@@ -123,9 +124,10 @@ fi
 cat <<MSG
 
 Sync Pi is set up. Remaining manual steps:
-  - GitHub push needs credentials for root (repo-push-github.service runs as
-    root): add a deploy key with write access, or use a credential helper.
-    Test: sudo git --git-dir=$BARE_REPO push github main
+  - GitHub push runs as $SYNC_USER (repo-push-github.service): give that
+    account an SSH key with write access to the repo (deploy key) and make
+    sure GITHUB_URL is the SSH form (git@github.com:<user>/<repo>.git).
+    Test: sudo -u $SYNC_USER git --git-dir=$BARE_REPO push github main
   - On your workstation: git remote add sync ssh://$SYNC_USER@<sync-pi-host>/mnt/data/homeAssistent.git
   - Satellites / HA host clone from: git://<sync-pi-host>/homeAssistent
   - git-daemon is unauthenticated and read-only: keep it LAN-only (no port

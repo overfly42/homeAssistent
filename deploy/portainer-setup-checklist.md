@@ -18,25 +18,28 @@ run on the same machine, so every Pi-side step below happens there.
 - [x] Portainer UI: the local Docker environment is listed and "Up".
 - [x] Data drive is mounted at `/mnt/data` and survives a reboot
       (`mountpoint /mnt/data`; fstab entry with `UUID=...`, `ext4`, `nofail`).
-- [ ] Check what already lives on the drive (`ls -la /mnt/data`). If an old
+- [x] Check what already lives on the drive (`ls -la /mnt/data`). If an old
       `/mnt/data/mosquitto` exists, the setup script keeps its `passwd` but
       overwrites `mosquitto.conf` and chowns the whole tree to `1883:1883`.
-- [ ] Take stock of what is already there: `docker ps -a`, Portainer > Stacks.
+- [x] Take stock of what is already there: `docker ps -a`, Portainer > Stacks.
       Remove or note any old/broken containers, especially anything already
       bound to port 1883 (`sudo ss -ltnp | grep 1883`), so it doesn't clash
       with the broker.
-- [ ] An old container named `mosquitto` (even a stopped one) blocks the
+- [x] An old container named `mosquitto` (even a stopped one) blocks the
       stack, because the compose file sets `container_name: mosquitto`.
       Before removing it, check its mounts (`docker inspect mosquitto
       --format '{{json .Mounts}}'`) and keep anything worth reusing
       (password file, retained data). Then remove it, and its old stack in
       Portainer if it was deployed as one.
-- [ ] Containers nobody needs any more: back up their volumes/bind mounts
+- [x] Containers nobody needs any more: back up their volumes/bind mounts
       if they hold data, then remove the container (or its stack) and
       prune unused images.
-- [ ] Containers that exist on the Pi but are not defined in this repo:
+- [x] Containers that exist on the Pi but are not defined in this repo:
       decide per container whether to add it as a stack under `deploy/`
       or remove it as above.
+      Decided: remove everything except Portainer (old Mosquitto, Grafana,
+      InfluxDB, Radicale; no backup). Radicale is to be replaced by
+      Nextcloud or ownCloud later (readme, "Open points").
 
 ## 1. Run the sync Pi setup script
 
@@ -54,9 +57,14 @@ run on the same machine, so every Pi-side step below happens there.
 
 ## 2. GitHub mirror credentials
 
-- [ ] `repo-push-github.service` runs as root: give root push access to the
-      GitHub repo (deploy key with write access, or a credential helper).
-- [ ] Test: `sudo git --git-dir=/mnt/data/homeAssistent.git push github main`
+- [ ] `repo-push-github.service` runs as SYNC_USER: give that account push
+      access to the GitHub repo via an SSH deploy key with write access
+      (`ssh-keygen -t ed25519`, add `~/.ssh/id_ed25519.pub` under GitHub >
+      repo > Settings > Deploy keys, tick "Allow write access").
+- [ ] The `github` remote must use the SSH URL (`git@github.com:<user>/<repo>.git`);
+      pass `GITHUB_URL=...` to the setup script or fix it afterwards with
+      `git --git-dir=/mnt/data/homeAssistent.git remote set-url github <ssh-url>`.
+- [ ] Test: `git --git-dir=/mnt/data/homeAssistent.git push github main` (as SYNC_USER, no sudo)
 
 ## 3. Workstation remote (on the dev machine)
 

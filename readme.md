@@ -392,10 +392,11 @@ file needs its own backup.
    systemd service, or any simple local git/HTTP server - the exact
    mechanism isn't fixed in this repo yet (see Open points), pick
    whichever fits your network
-7. Install the push-to-GitHub timer: `sudo cp
-   deploy/systemd/repo-push-github.{service,timer} /etc/systemd/system/`,
-   then `sudo systemctl daemon-reload && sudo systemctl enable --now
-   repo-push-github.timer`
+7. Install the push-to-GitHub timer (done by `setup-sync-pi.sh`, which
+   substitutes `@SYNC_USER@`): the service runs as the account that owns
+   the bare repo, not root, because git refuses repos owned by another
+   user. That account needs an SSH deploy key with write access, and the
+   `github` remote must use the SSH URL
 
 **Portainer stack for Mosquitto**
 
@@ -497,3 +498,7 @@ the setup script - config changes are not picked up by the stack itself).
 - [ ] Enable secret scanning on the public repo
 - [x] Pick and script the local git mirror mechanism: `git daemon` via
   `deploy/systemd/git-daemon.service`, set up by `deploy/setup/setup-sync-pi.sh`
+- [ ] Calendar/contacts (CalDAV/CardDAV) on the sync Pi: the old Radicale
+  container was removed without a backup; replace it with Nextcloud or
+  ownCloud (to be decided) as a Portainer stack under `deploy/`, data on
+  `/mnt/data`

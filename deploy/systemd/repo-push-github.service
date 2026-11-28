@@ -6,4 +6,8 @@ RequiresMountsFor=/mnt/data
 
 [Service]
 Type=oneshot
+# Runs as the account that owns the bare repo: git refuses repos owned by
+# another user ("dubious ownership"). @SYNC_USER@ is substituted by
+# deploy/setup/setup-sync-pi.sh; its SSH key needs push access to GitHub.
+User=@SYNC_USER@
 ExecStart=/usr/bin/git --git-dir=/mnt/data/homeAssistent.git push github main
