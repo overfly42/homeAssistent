@@ -29,8 +29,12 @@ repo/
 │   └── requirements.txt
 └── deploy/
     ├── deploy.sh           # runs on each satellite Pi via systemd timer
+    ├── apply-stacks.sh     # sync Pi: docker compose up for deploy/stacks/*
+    ├── stacks/
+    │   └── mosquitto/      # one folder per Docker stack on the sync Pi
+    ├── setup/              # one-time setup scripts per host role
     ├── git-hooks/
-    │   └── post-receive    # installed on the sync Pi's bare repo
+    │   └── post-receive    # sync Pi bare repo: update working copy, apply stacks
     └── systemd/            # satellite-deploy.{service,timer} (polling pull, ~2 min)
                              # + satellite-agent.service (runs agent.py)
                              # + repo-pull.{service,timer} (plain `git pull`,
@@ -380,11 +384,12 @@ file needs its own backup.
    /mnt/data/homeAssistent.git/hooks/post-receive`
 4. Add GitHub as a push-only remote on the bare repo: `sudo git
    --git-dir=/mnt/data/homeAssistent.git remote add github <your-repo-url>`
-5. Run Mosquitto as a Docker container managed by Portainer (Docker and
-   Portainer are assumed to be installed already). `setup-sync-pi.sh`
-   prepares `/mnt/data/mosquitto` and the password file; the stack itself is
-   created in Portainer, see "Portainer stack for Mosquitto" below. The
-   MQTT credentials also go into `secrets.yaml` (Home Assistant side) and
+5. Run Mosquitto as a Docker Compose stack from the repo (Docker with the
+   compose plugin is assumed to be installed, and the account receiving
+   pushes must be in the `docker` group). `setup-sync-pi.sh` prepares
+   `/mnt/data/mosquitto` and the password file; the stack itself is applied
+   on push, see "Docker stacks on the sync Pi" below. The MQTT credentials
+   also go into `secrets.yaml` (Home Assistant side) and
    `/etc/satellite/mqtt.env` (satellite side), see Security and secrets
    management below
 6. Serve the working copy so satellites and the HA host can pull from it,
@@ -398,43 +403,34 @@ file needs its own backup.
    user. That account needs an SSH deploy key with write access, and the
    `github` remote must use the SSH URL
 
-**Portainer stack for Mosquitto**
+**Docker stacks on the sync Pi (decision: applied from git on push)**
 
-Stack definition: `deploy/mosquitto/docker-compose.yaml`; broker config:
-`deploy/mosquitto/mosquitto.conf` (copied to `/mnt/data/mosquitto/config/` by
-the setup script - config changes are not picked up by the stack itself).
+Every Docker container on the sync Pi is defined in the repo, so git stays
+the single source of truth for the Pi's containers too: one folder per
+stack under `deploy/stacks/<name>/` with its `docker-compose.yaml` and its
+config files. `<name>` is the compose project name.
 
-1. In Portainer: Stacks > Add stack > **Repository**
-2. Repository URL: Portainer's repository option only accepts `http(s)://`
-   URLs (as far as known - `git://` from `git daemon` probably isn't
-   accepted; try it). Options: the GitHub mirror (`https://github.com/<user>/<repo>`,
-   but this puts GitHub into the deployment path and lags a couple of
-   minutes behind the sync Pi, contradicting the decision above), or an
-   HTTP git mirror on the sync Pi (not set up in this repo yet)
-3. Repository reference `refs/heads/main`, compose path
-   `deploy/mosquitto/docker-compose.yaml`, stack name `mosquitto`
-4. Under "GitOps updates" enable automatic updates, either **polling**
-   (e.g. every 5 min - works with any URL) or **webhook** (below)
-5. Deploy the stack
+- After every push to `main`, `post-receive` runs `deploy/apply-stacks.sh
+  --since <old-rev>` from the updated working copy: stacks whose folder
+  changed are recreated (`docker compose up -d --force-recreate`), stacks
+  whose folder was deleted are taken down. Its output shows up in the
+  pusher's terminal
+- Config files are bind-mounted read-only straight from the working copy
+  (e.g. `deploy/stacks/mosquitto/config/`), so a config change takes effect
+  with the push - nothing is copied by hand
+- Secrets and data never come from the repo: each stack mounts them from
+  `/mnt/data/<name>/` (e.g. the Mosquitto password file in
+  `/mnt/data/mosquitto/secrets/`)
+- Apply by hand: `deploy/apply-stacks.sh` (all stacks) or
+  `deploy/apply-stacks.sh <name>` - needed once after the initial setup
+- Portainer only observes: it lists these stacks as "Limited" (logs,
+  restart, stats work; editing doesn't). Don't create or change stacks in
+  Portainer - change the repo and push
 
-*Webhook (redeploy immediately on push instead of polling)*
-
-1. Open the stack in Portainer > enable "GitOps updates" > mechanism
-   **Webhook** - Portainer shows a URL like
-   `https://<portainer-host>:9443/api/stacks/webhooks/<webhook-id>`; a
-   `POST` to it pulls the repo and redeploys the stack
-2. Give that URL to the sync Pi: `sudo deploy/setup/setup-sync-pi.sh
-   --portainer-webhook '<url>'` (or write it into
-   `/etc/homeAssistent/portainer-webhook`, mode 600, owned by the account
-   that receives pushes). It stays out of the repo - treat it like a
-   credential, anyone with the URL can trigger a redeploy
-3. The `post-receive` hook then calls it after every push, ignoring failures.
-   Test manually: `curl -k -X POST '<url>'` (`-k` because Portainer's
-   default certificate is self-signed)
-4. Caveat: the webhook only makes sense if the stack's repository URL is
-   the sync Pi itself. With the GitHub URL, Portainer would pull before
-   the 2-minute mirror push happened and get stale content - use polling
-   there
+Rejected alternative: Portainer GitOps (Stacks > Repository with a webhook).
+Portainer only clones over `http(s)://`, so the sync Pi would need an extra
+smart-HTTP git server, and the list of stacks plus their settings would
+still live in Portainer's database rather than the repo.
 
 **Developer workstation (one-time, per machine you'll push from)**
 
@@ -500,5 +496,5 @@ the setup script - config changes are not picked up by the stack itself).
   `deploy/systemd/git-daemon.service`, set up by `deploy/setup/setup-sync-pi.sh`
 - [ ] Calendar/contacts (CalDAV/CardDAV) on the sync Pi: the old Radicale
   container was removed without a backup; replace it with Nextcloud or
-  ownCloud (to be decided) as a Portainer stack under `deploy/`, data on
+  ownCloud (to be decided) as a stack under `deploy/stacks/`, data on
   `/mnt/data`

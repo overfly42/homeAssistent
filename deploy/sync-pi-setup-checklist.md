@@ -1,12 +1,13 @@
-# Checklist: finish the Docker/Portainer host setup
+# Checklist: finish the sync Pi / Docker host setup
 
-Goal: get the stacks managed by Portainer (currently only the Mosquitto MQTT
-broker) running on the Docker Pi, with the sync Pi pieces they depend on in
-place. Starting point: Docker and Portainer are installed and Portainer is
-up to date; nothing else is configured yet.
+Goal: get the sync Pi's git mirror running and the Docker stacks from
+`deploy/stacks/` (currently only the Mosquitto MQTT broker) applied from the
+repo on every push. Starting point: Docker and Portainer are installed and
+Portainer is up to date; nothing else is configured yet. Portainer only
+observes the stacks (readme, "Docker stacks on the sync Pi").
 
 All hostnames below are placeholders (`<docker-pi>`, `<sync-pi-host>`). Real
-values, passwords and webhook URLs never go into this repo (see CLAUDE.md).
+values and passwords never go into this repo (see CLAUDE.md).
 
 ## 0. Preconditions
 
@@ -47,11 +48,11 @@ run on the same machine, so every Pi-side step below happens there.
 - [x] Run it from an interactive terminal (the MQTT password prompt needs a TTY):
       `sudo SYNC_USER=<user> deploy/setup/setup-sync-pi.sh`
       - Optional: `--mqtt-user <name>` (default `homeassistant`).
-      - Don't pass `--portainer-webhook` yet, see step 7.
 - [x] Note the MQTT password in your password manager; you need it in step 6.
 - [x] Check the result:
       - `/mnt/data/homeAssistent.git` (bare repo) and `/mnt/data/homeAssistent` (working copy) exist
-      - `/mnt/data/mosquitto/config/{mosquitto.conf,passwd}` exist, owned by `1883:1883`, `passwd` mode 600
+      - `/mnt/data/mosquitto/secrets/passwd` exists, owned by `1883:1883`, mode 600
+        (first run used `config/passwd`; moved in step 4)
       - `systemctl status git-daemon.service` is active
       - `systemctl list-timers repo-push-github.timer` is scheduled
 
@@ -72,28 +73,35 @@ run on the same machine, so every Pi-side step below happens there.
 - [x] Test push: `git push sync main`, then check that `/mnt/data/homeAssistent`
       on the Pi shows the new commit (`git -C /mnt/data/homeAssistent log -1`).
 
-## 4. Create the Mosquitto stack in Portainer
+## 4. Apply the Mosquitto stack from the repo
 
-Portainer's "Repository" source only takes `http(s)://` URLs, and the sync Pi
-only serves `git://` so far (open point). Pick one option for now:
+The stack is defined in `deploy/stacks/mosquitto/` and started by
+`deploy/apply-stacks.sh`; don't create it in Portainer.
 
-- [ ] **Option A: Web editor (quickest, recommended to start).**
-      Stacks > Add stack > Web editor, name `mosquitto`, paste
-      `deploy/mosquitto/docker-compose.yaml`, deploy.
-      Downside: no GitOps; compose changes have to be pasted again by hand.
-- [ ] **Option B: Repository from GitHub with polling.**
-      Stacks > Add stack > Repository, URL of the GitHub mirror, reference
-      `refs/heads/main`, compose path `deploy/mosquitto/docker-compose.yaml`,
-      name `mosquitto`, GitOps updates: **polling** (e.g. 5 min). A private
-      repo needs a read-only access token, stored in Portainer only.
-      Don't use the webhook with this option: it fires before the GitHub
-      mirror has caught up.
+- [ ] `christian` (SYNC_USER) is in the docker group: `id -nG` lists `docker`
+      (else `sudo usermod -aG docker <user>` and log in again).
+- [ ] Move the password file from the first setup run to its new place, and
+      drop the old copied config:
+      `sudo install -d -o 1883 -g 1883 -m 700 /mnt/data/mosquitto/secrets`
+      `sudo mv /mnt/data/mosquitto/config/passwd /mnt/data/mosquitto/secrets/passwd`
+      `sudo rm -r /mnt/data/mosquitto/config`
+- [ ] Push the repo to the sync Pi (`git push sync main` on the workstation).
+      The old hook still runs once: it updates the working copy but doesn't
+      apply stacks.
+- [ ] Reinstall the hook and rerun the setup script so it matches the repo:
+      `sudo SYNC_USER=<user> /mnt/data/homeAssistent/deploy/setup/setup-sync-pi.sh`
+      (keeps the existing repos and password file).
+- [ ] Apply the stacks once by hand: `/mnt/data/homeAssistent/deploy/apply-stacks.sh`
+- [ ] From now on a push that changes `deploy/stacks/<name>/` recreates that
+      stack; the output shows in the pusher's terminal.
 
 ## 5. Verify the broker
 
-- [ ] Container `mosquitto` is running and stays up: `docker ps`, Portainer > Containers.
+- [ ] Container `mosquitto` is running and stays up: `docker ps`; Portainer lists the
+      stack `mosquitto` as "Limited" (created outside Portainer - expected).
 - [ ] Logs show no errors: `docker logs mosquitto`
-      (typical failures: `passwd` not readable by uid 1883, `/mnt/data` not mounted).
+      (typical failures: `passwd` not readable by uid 1883, `/mnt/data` not mounted;
+      `chown: ... Read-only file system` lines are expected, the config is mounted read-only).
 - [ ] Port is listening: `sudo ss -ltnp | grep 1883`
 - [ ] Authenticated round trip works (two terminals):
       `docker exec -it mosquitto mosquitto_sub -u <mqtt-user> -P '<password>' -t test/#`
@@ -107,17 +115,7 @@ only serves `git://` so far (open point). Pick one option for now:
 - [ ] Home Assistant host: broker host/user/password in `secrets.yaml` (git-ignored).
 - [ ] Each satellite: `/etc/satellite/mqtt.env` (mode 600).
 
-## 7. Later: webhook instead of polling
-
-Only once the stack's repository URL points at the sync Pi itself (needs an
-HTTP git endpoint there, not set up yet):
-
-- [ ] Stack > GitOps updates > mechanism **Webhook**, copy the URL.
-- [ ] Store it on the sync Pi: rerun `setup-sync-pi.sh --portainer-webhook '<url>'`
-      or write it to `/etc/homeAssistent/portainer-webhook` (mode 600, owner = SYNC_USER).
-- [ ] Test: `curl -k -X POST "$(cat /etc/homeAssistent/portainer-webhook)"` redeploys the stack.
-
-## 8. Optional: Portainer MCP server (read-only, on the dev machine)
+## 7. Optional: Portainer MCP server (read-only, on the dev machine)
 
 Lets Claude Code read Portainer state. The official `portainer-mcp` is
 deprecated but still published; match its minor version to Portainer.
@@ -140,9 +138,7 @@ deprecated but still published; match its minor version to Portainer.
 
 ## Known gaps
 
-- Changes to `deploy/mosquitto/mosquitto.conf` are **not** picked up by the
-  stack: the setup script copies it once into `/mnt/data/mosquitto/config/`.
-  After changing it, rerun the setup script (or copy it by hand) and restart
-  the container.
-- HTTP git endpoint on the sync Pi for Portainer's repository source: not set
-  up yet (readme, "Open points").
+- A stack is only recreated when its folder changes. A newer image under the
+  same tag (e.g. `eclipse-mosquitto:2`) is not pulled automatically: run
+  `docker compose -p <name> -f deploy/stacks/<name>/docker-compose.yaml pull`
+  and apply it again.

@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
-# Install on the sync Pi's bare repo as hooks/post-receive (copy or symlink
-# this file to /mnt/data/homeAssistent.git/hooks/post-receive and chmod +x it).
+# Install on the sync Pi's bare repo as hooks/post-receive (done by
+# deploy/setup/setup-sync-pi.sh; by hand: copy this file to
+# /mnt/data/homeAssistent.git/hooks/post-receive and chmod +x it).
 #
-# Runs after `git push` into the bare repo. Checks out main into the
-# working copy that satellites and the Home Assistant host actually pull
-# from - so a local push shows up for them immediately, without waiting
-# for their own poll timers to notice a change that was never there.
-#
-# Optionally also pings a Portainer stack webhook so the broker stack
-# redeploys. The URL lives outside the repo in /etc/homeAssistent/portainer-webhook
-# (it is effectively a credential); without that file this step is skipped.
+# Runs after `git push` into the bare repo, as the pushing user:
+#   1. Brings the working copy that satellites and the Home Assistant host
+#      pull from up to date, so a push shows up for them immediately.
+#   2. Applies the Docker stacks that changed (deploy/apply-stacks.sh, run in
+#      its freshly checked-out version, so this hook rarely needs reinstalling).
+# Output goes to the pusher's terminal. A failing stack is reported but can't
+# undo the push - fix it and push again.
 set -euo pipefail
 
 WORK_TREE=/mnt/data/homeAssistent
-BARE_REPO=/mnt/data/homeAssistent.git
-WEBHOOK_FILE=/etc/homeAssistent/portainer-webhook
 
-while read -r _old_rev _new_rev ref; do
-  if [[ "$ref" == "refs/heads/main" ]]; then
-    # Update the working copy's own .git too, not just its files: git-daemon
-    # serves that .git, so a plain `checkout --work-tree` would leave pullers
-    # on the old commit. Hooks run with GIT_DIR set to the bare repo, which
-    # would override `git -C`. The working copy's origin is $BARE_REPO.
-    env -u GIT_DIR git -C "$WORK_TREE" fetch --quiet origin main
-    env -u GIT_DIR git -C "$WORK_TREE" reset --hard --quiet FETCH_HEAD
-    if [[ -r "$WEBHOOK_FILE" ]]; then
-      # -k: Portainer ships a self-signed certificate by default.
-      # A failed webhook must never fail the push.
-      curl -fsSk -X POST --max-time 10 "$(cat "$WEBHOOK_FILE")" >/dev/null \
-        || echo "post-receive: Portainer webhook failed (ignored)" >&2
-    fi
+while read -r old_rev _new_rev ref; do
+  [[ "$ref" == "refs/heads/main" ]] || continue
+
+  # Update the working copy's own .git too, not just its files: git-daemon
+  # serves that .git, so a plain `checkout --work-tree` would leave pullers
+  # on the old commit. Hooks run with GIT_DIR set to the bare repo, which
+  # would override `git -C`. The working copy's origin is the bare repo.
+  env -u GIT_DIR git -C "$WORK_TREE" fetch --quiet origin main
+  env -u GIT_DIR git -C "$WORK_TREE" reset --hard --quiet FETCH_HEAD
+
+  if [[ "$old_rev" =~ ^0+$ ]]; then
+    args=()                        # main was just created: apply every stack
+  else
+    args=(--since "$old_rev")
   fi
+  env -u GIT_DIR "$WORK_TREE/deploy/apply-stacks.sh" "${args[@]}" \
+    || echo "post-receive: some stacks failed to apply, see above" >&2
 done

@@ -1,0 +1,23 @@
+# Mosquitto MQTT broker on the sync Pi.
+#
+# Applied by deploy/apply-stacks.sh, which post-receive runs after every push
+# that touches this folder; the folder name is the compose project name.
+# Change it here and push - Portainer shows it as a "Limited" stack, don't
+# create or edit it there.
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      # Broker config straight from the repo's working copy. Read-only on
+      # purpose: the image's entrypoint chowns /mosquitto to its own user and
+      # must not touch the working copy (its "Read-only file system" chown
+      # messages in the log are expected).
+      - ./config:/mosquitto/config:ro
+      # Not in the repo: the password file, created by
+      # deploy/setup/setup-sync-pi.sh on the data drive.
+      - /mnt/data/mosquitto/secrets:/mosquitto/secrets:ro
+      - /mnt/data/mosquitto/data:/mosquitto/data
