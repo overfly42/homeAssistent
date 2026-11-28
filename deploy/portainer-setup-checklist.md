@@ -49,7 +49,7 @@ run on the same machine, so every Pi-side step below happens there.
       - Optional: `--mqtt-user <name>` (default `homeassistant`).
       - Don't pass `--portainer-webhook` yet, see step 7.
 - [x] Note the MQTT password in your password manager; you need it in step 6.
-- [ ] Check the result:
+- [x] Check the result:
       - `/mnt/data/homeAssistent.git` (bare repo) and `/mnt/data/homeAssistent` (working copy) exist
       - `/mnt/data/mosquitto/config/{mosquitto.conf,passwd}` exist, owned by `1883:1883`, `passwd` mode 600
       - `systemctl status git-daemon.service` is active
