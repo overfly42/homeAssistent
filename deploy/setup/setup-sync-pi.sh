@@ -77,6 +77,9 @@ else
   log "creating working copy $WORK_TREE"
   git clone "$BARE_REPO" "$WORK_TREE"
 fi
+# post-receive updates the working copy by fetching from its origin, so origin
+# must be the bare repo (not GitHub, e.g. if the repo was cloned straight here).
+git -C "$WORK_TREE" remote set-url origin "$BARE_REPO"
 
 # --- post-receive hook -------------------------------------------------------
 install -m 0755 "$REPO_DIR/deploy/git-hooks/post-receive" "$BARE_REPO/hooks/post-receive"

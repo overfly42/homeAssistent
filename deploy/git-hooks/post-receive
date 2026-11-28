@@ -18,7 +18,12 @@ WEBHOOK_FILE=/etc/homeAssistent/portainer-webhook
 
 while read -r _old_rev _new_rev ref; do
   if [[ "$ref" == "refs/heads/main" ]]; then
-    git --work-tree="$WORK_TREE" --git-dir="$BARE_REPO" checkout -f main
+    # Update the working copy's own .git too, not just its files: git-daemon
+    # serves that .git, so a plain `checkout --work-tree` would leave pullers
+    # on the old commit. Hooks run with GIT_DIR set to the bare repo, which
+    # would override `git -C`. The working copy's origin is $BARE_REPO.
+    env -u GIT_DIR git -C "$WORK_TREE" fetch --quiet origin main
+    env -u GIT_DIR git -C "$WORK_TREE" reset --hard --quiet FETCH_HEAD
     if [[ -r "$WEBHOOK_FILE" ]]; then
       # -k: Portainer ships a self-signed certificate by default.
       # A failed webhook must never fail the push.

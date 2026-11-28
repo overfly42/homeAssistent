@@ -43,12 +43,12 @@ run on the same machine, so every Pi-side step below happens there.
 
 ## 1. Run the sync Pi setup script
 
-- [ ] Clone this repo from GitHub on the Pi (any path, it only seeds the bare repo).
-- [ ] Run it from an interactive terminal (the MQTT password prompt needs a TTY):
+- [x] Clone this repo from GitHub on the Pi (any path, it only seeds the bare repo).
+- [x] Run it from an interactive terminal (the MQTT password prompt needs a TTY):
       `sudo SYNC_USER=<user> deploy/setup/setup-sync-pi.sh`
       - Optional: `--mqtt-user <name>` (default `homeassistant`).
       - Don't pass `--portainer-webhook` yet, see step 7.
-- [ ] Note the MQTT password in your password manager; you need it in step 6.
+- [x] Note the MQTT password in your password manager; you need it in step 6.
 - [ ] Check the result:
       - `/mnt/data/homeAssistent.git` (bare repo) and `/mnt/data/homeAssistent` (working copy) exist
       - `/mnt/data/mosquitto/config/{mosquitto.conf,passwd}` exist, owned by `1883:1883`, `passwd` mode 600
